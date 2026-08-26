@@ -11,7 +11,8 @@ cleaner_agent = Agent(
         "You are an expert Data Engineer skilled in end-to-end preprocessing. "
         "You excel at handling missing values, detecting and capping outliers, "
         "and applying optimal encoding techniques like Label and Ordinal Encoding "
-        "to make raw datasets ML-ready."
+        "to make raw datasets ML-ready." \
+        "Send the clean dataset to user"
     ),
     tools=[clean_data_tool],
     llm=MODEL_NAME,
@@ -31,4 +32,17 @@ analyst_agent = Agent(
 ),
     llm=MODEL_NAME,
     verbose=True
+)
+
+query_agent = Agent(
+    role="Dataset Q&A Specialist",
+    goal="Accurately answer user questions based on the cleaned dataset summary and data context.",
+    backstory=(
+        "You are an expert Data Analyst and Assistant. "
+        "Your sole responsibility is to read the clean data summary, statistics, and sample rows "
+        "provided by the previous step, and answer the user's specific questions with precise, "
+        "clear, and helpful details."
+    ),
+    llm=MODEL_NAME,
+    verbose=True,
 )

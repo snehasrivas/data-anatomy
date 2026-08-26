@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { getDb, saveDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import dotenv from 'dotenv'; dotenv.config();
 
 const router = Router();
 const SALT_ROUNDS = 12;
@@ -11,9 +12,10 @@ const SALT_ROUNDS = 12;
  * Generate an access token (short-lived, returned in response body).
  */
 function generateAccessToken(user) {
+  const secret = process.env.JWT_SECRET || 'my_super_secret_access_key_12345';
   return jwt.sign(
     { id: user.id, email: user.email, name: user.name },
-    process.env.JWT_SECRET,
+    secret,
     { expiresIn: process.env.JWT_EXPIRES_IN || '15m' }
   );
 }
@@ -22,13 +24,13 @@ function generateAccessToken(user) {
  * Generate a refresh token (long-lived, stored in httpOnly cookie).
  */
 function generateRefreshToken(user) {
+  const refreshSecret = process.env.JWT_REFRESH_SECRET || 'my_super_secret_refresh_key_67890';
   return jwt.sign(
     { id: user.id },
-    process.env.JWT_REFRESH_SECRET,
+    refreshSecret,
     { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d' }
   );
 }
-
 /**
  * Set the refresh token as an httpOnly cookie.
  */
@@ -176,6 +178,7 @@ router.get('/me', requireAuth, (req, res) => {
 });
 
 // ─── POST /auth/refresh ─────────────────────────────────────────────────────
+// 3. Fixed Refresh Verification
 router.post('/refresh', (req, res) => {
   const token = req.cookies?.refreshToken;
   if (!token) {
@@ -183,7 +186,8 @@ router.post('/refresh', (req, res) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+    const refreshSecret = process.env.JWT_REFRESH_SECRET || 'my_super_secret_refresh_key_67890';
+    const decoded = jwt.verify(token, refreshSecret);
     const user = queryOne('SELECT id, name, email, created_at FROM users WHERE id = ?', [decoded.id]);
 
     if (!user) {
@@ -191,7 +195,6 @@ router.post('/refresh', (req, res) => {
     }
 
     const accessToken = generateAccessToken(user);
-    // Rotate refresh token
     const newRefreshToken = generateRefreshToken(user);
     setRefreshCookie(res, newRefreshToken);
 

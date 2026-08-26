@@ -5,7 +5,7 @@ from crewai.tools import tool
 @tool("Universal Data Cleaner Tool")
 def clean_data_tool(file_path: str) -> str:
     """Reads CSV, Excel, or JSON, cleans missing values, and saves 'cleaned_data.csv'."""
-    if not os.path.exists(file_path):
+    if not file_path or not os.path.exists(file_path):
         return f"Error: File '{file_path}' not found."
 
     ext = os.path.splitext(file_path)[-1].lower()
@@ -30,11 +30,14 @@ def clean_data_tool(file_path: str) -> str:
             else:
                 df[col] = df[col].fillna("Unknown")
 
-        # Save File
-        output_file = "cleaned_data.csv"
+        # Save File dynamically inside target directory safely
+        base_dir = os.path.dirname(os.path.abspath(file_path))
+        os.makedirs(base_dir, exist_ok=True)
+        
+        output_file = os.path.join(base_dir, "cleaned_data.csv")
         df.to_csv(output_file, index=False)
 
-        # Summary for Analyst Agent
+        # Summary for Analyst and Query Agents
         summary_stats = f"""
 Actual Columns in File: {list(df.columns)}
 
@@ -48,7 +51,7 @@ Numerical Stats:
         return (
             f"Data cleaned successfully and saved to '{output_file}'.\n"
             f"Shape: {df.shape}\n\n"
-            f"--- REAL STATISTICAL SUMMARY FOR ANALYST ---\n"
+            f"--- REAL STATISTICAL SUMMARY FOR ANALYST & QUERY AGENT ---\n"
             f"{summary_stats}"
         )
 

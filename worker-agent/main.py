@@ -1,79 +1,81 @@
 import os
-from crewai import Crew, Process, Task
-from agents import cleaner_agent, analyst_agent
+import shutil
+from typing import Optional
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from crewai import Crew, Process
+from agents import cleaner_agent, analyst_agent, query_agent
 from task import create_tasks
 
-# --- FILE PATH INPUT ---
-file_path = input("\nDrop your dataset: ").strip().strip('"' + "'")
+os.environ["OPENAI_API_KEY"] = "NA"
 
-if not os.path.exists(file_path):
-    print(f"❌ File '{file_path}' not found")
-    exit()
+app = FastAPI(title="Multi-Format Agent Platform")
 
-# Tasks destructuring
-clean_task, analysis_task = create_tasks(file_path)
-
-# --- PHASE 1: Data Cleaning ---
-print("\n[Step 1] Starting Data Cleaning...")
-cleaning_crew = Crew(
-    agents=[cleaner_agent],
-    tasks=[clean_task],
-    process=Process.sequential
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-cleaning_crew.kickoff()
-print("\n✅ Cleaning Complete! File saved as 'cleaned_data.csv'.")
+UPLOAD_DIR = os.path.abspath("./uploaded_files")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-# --- USER CONFIRMATION ---
-user_choice = input("\nWant Analysis? (y/n): ").strip().lower()
+@app.post("/api/chat")
+async def chat_with_data(
+    user_query: str = Form(...),
+    file: Optional[UploadFile] = File(None)
+):
+    try:
+        query_clean = user_query.strip()
+        file_path_str = ""
 
-# --- PHASE 2: Conditional Data Analysis & Q&A Chat Loop ---
-if user_choice in ['y', 'yes']:
-    print("\n[Step 2] Starting Data Analysis...")
-    analysis_crew = Crew(
-        agents=[analyst_agent],
-        tasks=[analysis_task],
-        process=Process.sequential
-    )
-    analysis_crew.kickoff()
-    print("\n✅ Analysis Report Complete!")
-    
-    # --- PHASE 3: Interactive Q&A Chat Loop ---
-    print("\n" + "="*50)
-    print("💬 Data Chat Session Started! (Type 'exit' or 'quit' to end)")
-    print("="*50)
-    
-    while True:
-        user_query = input("\nAapka Sawal: ").strip()
-        
-        if user_query.lower() in ['exit', 'quit', 'no', 'n']:
-            print("\n👋 Chat Session Ended. Thanks for coming ")
-            break
-            
-        if not user_query:
-            continue
-            
-        # Dynamic query task for Analyst Agent
-        query_task = Task(
-            description=(
-                f"The user is asking a specific question about the dataset: '{user_query}'. "
-                "Review the context from clean_task and answer accurately, clearly, and concisely "
-                "using the exact column names and actual data stats."
-            ),
-            expected_output="A direct, accurate answer to the user's question.",
-            agent=analyst_agent,
-            context=[clean_task]
+        if file and file.filename:
+            file_path = os.path.join(UPLOAD_DIR, file.filename)
+            with open(file_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
+            file_path_str = os.path.abspath(file_path)
+
+        # Create tasks using 3 agents pipeline from task.py
+        tasks_list = create_tasks(file_path_str, query_clean)
+
+        data_crew = Crew(
+            agents=[cleaner_agent, analyst_agent, query_agent],
+            tasks=tasks_list,
+            process=Process.sequential,
+            verbose=True
         )
-        
-        query_crew = Crew(
-            agents=[analyst_agent],
-            tasks=[query_task],
-            process=Process.sequential
-        )
-        
-        print("\nThinking...")
-        response = query_crew.kickoff()
-        print(f"\n🤖 Respnse:\n{response}")
 
-else:
-    print("\nData Analysis skipped. Aapka process yahin finish hota hai.")
+        result = await data_crew.kickoff_async()
+        raw_text = getattr(result, 'raw', str(result))
+
+        # Cute & Structured Presentation Format
+        formatted_response = f"""### 🤖 Multi-Agent Data Platform Report
+
+{raw_text}
+
+---
+💡 *Tip: Aap upar diye gaye button se apna cleaned dataset download kar sakte hain!*"""
+
+        # Check for generated file in uploaded_files
+        cleaned_path = os.path.join(UPLOAD_DIR, "cleaned_data.csv")
+        download_name = "cleaned_data.csv" if os.path.exists(cleaned_path) else None
+
+        return {
+            "status": "success", 
+            "response": formatted_response,
+            "download_filename": download_name
+        }
+
+    except Exception as e:
+        print(f"Crew Execution Error: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/download/{filename}")
+async def download_file(filename: str):
+    file_path = os.path.join(UPLOAD_DIR, filename)
+    if os.path.exists(file_path):
+        return FileResponse(path=file_path, filename=filename, media_type='text/csv')
+    raise HTTPException(status_code=404, detail="File not found")

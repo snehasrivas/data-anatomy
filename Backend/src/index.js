@@ -1,10 +1,11 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config();
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { initDb } from './db.js';
 import authRoutes from './routes/auth.js';
-
+import axios from 'axios';
 const app = express();
 const PORT = process.env.PORT || 8000;
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -16,7 +17,7 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(cookieParser());
-
+const PYTHON_API = 'http://localhost:8000';
 // ─── Routes ──────────────────────────────────────────────────────────────────
 app.use('/auth', authRoutes);
 
