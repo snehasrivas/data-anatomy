@@ -38,7 +38,7 @@ async def chat_with_data(
                 shutil.copyfileobj(file.file, buffer)
             file_path_str = os.path.abspath(file_path)
 
-        # Create tasks using 3 agents pipeline from task.py
+      
         tasks_list = create_tasks(file_path_str, query_clean)
 
         data_crew = Crew(
@@ -57,9 +57,9 @@ async def chat_with_data(
 {raw_text}
 
 ---
-💡 *Tip: Aap upar diye gaye button se apna cleaned dataset download kar sakte hain!*"""
+💡 *Tip: Click the button to download cleaned dataset*"""
 
-        # Check for generated file in uploaded_files
+       
         cleaned_path = os.path.join(UPLOAD_DIR, "cleaned_data.csv")
         download_name = "cleaned_data.csv" if os.path.exists(cleaned_path) else None
 
